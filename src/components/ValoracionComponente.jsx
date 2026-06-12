@@ -1,30 +1,59 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+
+async function readErrorMessage(res, fallback) {
+  try {
+    const data = await res.json();
+    if (typeof data === "string" && data.trim()) return data;
+    if (data?.message) return data.message;
+    if (data?.error) return data.error;
+  } catch {
+    try {
+      const text = await res.text();
+      if (text?.trim()) return text;
+    } catch {
+      // Ignore and fallback below.
+    }
+  }
+  return fallback;
+}
+
+function readStoredUsuarioId() {
+  try {
+    const rawUsuarioId = localStorage.getItem("usuarioId");
+    if (rawUsuarioId) {
+      const parsed = Number(rawUsuarioId);
+      if (!Number.isNaN(parsed) && parsed > 0) return parsed;
+    }
+
+    const rawUsuario = localStorage.getItem("usuarioActual");
+    const usuario = rawUsuario ? JSON.parse(rawUsuario) : null;
+    const parsedFromUser = Number(usuario?.id);
+    return !Number.isNaN(parsedFromUser) && parsedFromUser > 0 ? parsedFromUser : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function ValoracionComponente({ puntoId, onValoracionOk }) {
   const [puntuacion, setPuntuacion] = useState("5");
   const [comentario, setComentario] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [errorLocal, setErrorLocal] = useState(null);
-
-  // --- NUEVOS ESTADOS PARA LA MEDIA ---
   const [notaMedia, setNotaMedia] = useState(null);
   const [totalVotos, setTotalVotos] = useState(0);
 
-  // Función para pedir al backend las notas de este punto y calcular la media
   const cargarMedia = async () => {
     try {
       const baseAPI = import.meta.env?.VITE_API_BASE_URL ?? "http://localhost:8080";
       const respuesta = await fetch(`${baseAPI}/api/valoraciones/punto/${puntoId}`);
-      
+
       if (respuesta.ok) {
         const valoraciones = await respuesta.json();
-        
+
         if (valoraciones && valoraciones.length > 0) {
-          // Sumamos todas las puntuaciones
           const suma = valoraciones.reduce((acc, v) => acc + v.puntuacion, 0);
-          // Calculamos la media con un decimal (Ej: 4.3)
           const media = (suma / valoraciones.length).toFixed(1);
-          
+
           setNotaMedia(media);
           setTotalVotos(valoraciones.length);
         } else {
@@ -37,7 +66,6 @@ export default function ValoracionComponente({ puntoId, onValoracionOk }) {
     }
   };
 
-  // Cargamos la media en cuanto aparece el pin en pantalla
   useEffect(() => {
     if (puntoId) cargarMedia();
   }, [puntoId]);
@@ -47,119 +75,124 @@ export default function ValoracionComponente({ puntoId, onValoracionOk }) {
     setGuardando(true);
     setErrorLocal(null);
 
-    const rawUsuarioId = localStorage.getItem("usuarioId");
-    let parsedUsuarioId = Number(rawUsuarioId);
+    const parsedUsuarioId = readStoredUsuarioId();
 
-    if (!rawUsuarioId || Number.isNaN(parsedUsuarioId) || parsedUsuarioId <= 0) {
-      parsedUsuarioId = 1; // Tu seguro de emergencia activo
+    if (!parsedUsuarioId) {
+      setErrorLocal("Debes iniciar sesion otra vez para valorar esta obra.");
+      setGuardando(false);
+      return;
     }
 
     try {
       const baseAPI = import.meta.env?.VITE_API_BASE_URL ?? "http://localhost:8080";
-
+      const comentarioNormalizado = String(comentario ?? "").trim();
+      const parsedPuntoId = Number(puntoId);
       const bodyValoracion = {
         puntuacion: Number(puntuacion),
-        comentario: comentario,
-        usuario: { id: parsedUsuarioId },
-        puntoInteres: { id: Number(puntoId) }
+        comentario: comentarioNormalizado,
       };
 
-      const respuesta = await fetch(`${baseAPI}/api/valoraciones`, {
+      const respuesta = await fetch(
+        `${baseAPI}/api/valoraciones?usuarioId=${parsedUsuarioId}&puntoInteresId=${parsedPuntoId}`,
+        {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyValoracion),
-      });
+        },
+      );
 
-      if (!respuesta.ok) throw new Error();
+      if (!respuesta.ok) {
+        const fallback =
+          respuesta.status === 409
+            ? "Ya habias valorado esta obra."
+            : `No se pudo guardar tu resena (HTTP ${respuesta.status}).`;
+        throw new Error(await readErrorMessage(respuesta, fallback));
+      }
 
-      alert("¡Tu valoración ha sido guardada!");
-      setComentario(""); 
-      
-      // 🔄 Truco de fluidez: Recargamos la media inmediatamente tras votar
+      alert("Tu valoracion ha sido guardada");
+      setComentario("");
       await cargarMedia();
-      
-      if (onValoracionOk) onValoracionOk(); 
+
+      if (onValoracionOk) onValoracionOk();
     } catch (err) {
-      setErrorLocal("No se pudo guardar tu reseña.");
+      setErrorLocal(err?.message || "No se pudo guardar tu resena.");
     } finally {
       setGuardando(false);
     }
   };
 
-  // Función auxiliar para pintar estrellas visuales según la nota
   const renderEstrellas = (nota) => {
     const n = Math.round(nota);
-    return "⭐".repeat(n);
+    return "*".repeat(n);
   };
 
   return (
-    <div className="font-sans">
-      
-      {/* --- SECCIÓN VISUAL DE LA MEDIA --- */}
-      <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5 my-2 flex items-center justify-between">
+    <div>
+      <div className="my-2 flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-2.5">
         <div>
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-            Valoración Media
+          <span className="block text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+            Valoracion media
           </span>
-          <div className="flex items-center gap-1 mt-0.5">
+          <div className="mt-0.5 flex items-center gap-1">
             {notaMedia ? (
               <>
                 <span className="text-sm font-black text-slate-800">{notaMedia}</span>
                 <span className="text-xs text-amber-500">{renderEstrellas(notaMedia)}</span>
               </>
             ) : (
-              <span className="text-xs text-slate-400 italic">Sin valoraciones aún</span>
+              <span className="text-xs italic text-slate-400">Sin valoraciones aun</span>
             )}
           </div>
         </div>
         <div className="text-right">
-          <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider block">
+          <span className="block text-[9px] font-bold tracking-wider text-slate-400 uppercase">
             Comunidad
           </span>
           <span className="text-xs font-bold text-slate-700">
-            {totalVotos} {totalVotos == 1 ? "reseña" : "reseñas"}
+            {totalVotos} {totalVotos === 1 ? "resena" : "resenas"}
           </span>
         </div>
       </div>
 
-      {/* Formulario para añadir nueva reseña */}
-      <form onSubmit={handleSubmit} className="space-y-2 border-t border-slate-100 pt-2 mt-2">
-        <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-          Deja tu valoración
+      <form onSubmit={handleSubmit} className="mt-2 space-y-2 border-t border-slate-100 pt-2">
+        <h4 className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+          Deja tu valoracion
         </h4>
-        
-        {errorLocal && <div className="p-2 text-[10px] bg-red-50 text-red-600 rounded font-semibold">{errorLocal}</div>}
+
+        {errorLocal ? (
+          <div className="rounded bg-red-50 p-2 text-[10px] font-semibold text-red-600">{errorLocal}</div>
+        ) : null}
 
         <div className="flex items-center gap-1.5">
-          <label className="text-[11px] text-slate-500 font-medium">Nota:</label>
-          <select 
+          <label className="text-[11px] font-medium text-slate-500">Nota:</label>
+          <select
             value={puntuacion}
             onChange={(e) => setPuntuacion(e.target.value)}
-            className="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-xs font-bold text-slate-700 w-full cursor-pointer"
+            className="w-full cursor-pointer rounded border border-slate-200 bg-linear-to-r from-white to-[#f8fbf1] px-1.5 py-0.5 text-xs font-bold text-slate-700"
           >
-            <option value="5">⭐⭐⭐⭐⭐ (5)</option>
-            <option value="4">⭐⭐⭐⭐ (4)</option>
-            <option value="3">⭐⭐⭐ (3)</option>
-            <option value="2">⭐⭐ (2)</option>
-            <option value="1">⭐ (1)</option>
+            <option value="5">***** (5)</option>
+            <option value="4">**** (4)</option>
+            <option value="3">*** (3)</option>
+            <option value="2">** (2)</option>
+            <option value="1">* (1)</option>
           </select>
         </div>
 
-        <input 
+        <input
           type="text"
-          placeholder="¿Qué te parece esta obra?"
+          placeholder="Que te parece esta obra?"
           value={comentario}
           onChange={(e) => setComentario(e.target.value)}
-          maxLength="150"
-          className="w-full px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded text-slate-700 font-medium"
+          maxLength="500"
+          className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700"
         />
 
-        <button 
+        <button
           type="submit"
           disabled={guardando}
-          className="w-full bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold py-1.5 rounded transition-colors cursor-pointer"
+          className="w-full cursor-pointer rounded-full bg-linear-to-r from-[#ffbdbd] to-[#ffa78f] py-1.5 text-[10px] font-bold text-slate-950 transition hover:brightness-[0.98]"
         >
-          {guardando ? "Enviando..." : "Enviar reseña"}
+          {guardando ? "Enviando..." : "Enviar resena"}
         </button>
       </form>
     </div>

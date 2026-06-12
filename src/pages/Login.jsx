@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { usuarioService } from "../services/usuarioService";
+import handCelebratesBottomRight from "../assets/hand-celebrates-bottom-right.png";
+import handCelebratesTopLeft from "../assets/hand-celebrates-top-left.png";
 
 export default function Login({ onLoginSuccess, onCerrar }) {
   const [esLogin, setEsLogin] = useState(true);
@@ -9,7 +11,7 @@ export default function Login({ onLoginSuccess, onCerrar }) {
     nombre: "",
     apellido: "",
     username: "",
-    email: ""
+    email: "",
   });
   const [error, setError] = useState(null);
   const [cargando, setCargando] = useState(false);
@@ -25,66 +27,98 @@ export default function Login({ onLoginSuccess, onCerrar }) {
 
     try {
       if (esLogin) {
-        const usuario = await usuarioService.login(form.identificador, form.contrasenia);
-        
-        // 🛠️ DETECTAMOS EL ID REAL DE FORMA SEGURA:
-        // Buscamos usuario.id, o si viene dentro de su perfil (usuario.perfil.id), o un fallback.
-        const idReal = usuario?.id || (usuario?.perfil && usuario?.perfil.id);
+        const authResult = await usuarioService.login(form.identificador, form.contrasenia);
 
-        if (!idReal) {
-          console.warn("Advertencia: El backend no devolvió un ID numérico en el UsuarioDTO.");
+        if (!authResult || typeof authResult !== "object") {
+          throw new Error("La API devolvio una respuesta de login no valida.");
+        }
+        const role = String(authResult?.role || "").toLowerCase();
+        localStorage.setItem("authRole", role || "user");
+
+        if (role === "admin") {
+          // La sesión admin se guarda solo por pestaña para no persistir credenciales sensibles más allá de la sesión actual.
+          localStorage.removeItem("usuarioActual");
+          localStorage.removeItem("usuarioId");
+          localStorage.removeItem("adminIdentificador");
+          localStorage.removeItem("adminPassword");
+          sessionStorage.setItem("adminIdentificador", form.identificador);
+          sessionStorage.setItem("adminPassword", form.contrasenia);
+          onLoginSuccess?.({
+            role: "admin",
+            usuario: null,
+          });
+          return;
         }
 
-        // Guardamos estrictamente el identificador numérico o el username como último recurso
-        localStorage.setItem("usuarioId", String(idReal || usuario?.username || ""));
+        const usuario = authResult?.usuario ?? authResult;
+        const idReal = usuario?.id;
+        if (!idReal) {
+          throw new Error("El backend no devolvio un id de usuario valido.");
+        }
+
+        // El front depende de usuarioId numérico para perfil, valoraciones y rutas.
+        localStorage.removeItem("adminIdentificador");
+        localStorage.removeItem("adminPassword");
+        sessionStorage.removeItem("adminIdentificador");
+        sessionStorage.removeItem("adminPassword");
+        localStorage.setItem("usuarioId", String(idReal));
         localStorage.setItem("usuarioActual", JSON.stringify(usuario));
-        
+        localStorage.setItem("authRole", "user");
         onLoginSuccess?.(usuario);
       } else {
+        // Registro simple: al completarlo devolvemos al modo login sin autenticar automáticamente al usuario.
         await usuarioService.register({
           nombre: form.nombre,
           apellido: form.apellido,
           username: form.username,
           email: form.email,
-          contrasenia: form.contrasenia
+          contrasenia: form.contrasenia,
         });
-        alert("¡Usuario creado con éxito! Ya puedes iniciar sesión en HERI.");
+        alert("Usuario creado con exito. Ya puedes iniciar sesion.");
         setEsLogin(true);
       }
     } catch (e) {
-      setError(e?.message || "Ocurrió un error en la autenticación");
+      setError(e?.message || "Ocurrio un error en la autenticacion");
     } finally {
       setCargando(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-9999 p-4 backdrop-blur-xs">
-      <div className="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl border border-slate-200 font-sans">
-        
-        {/* Cabecera */}
-        <div className="flex justify-between items-center mb-5">
+    <div className="fixed inset-0 z-9999 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+      {/* Caja modal: pieza central de auth con fondo limpio y decoración superior */}
+      <div className="relative w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 pt-24 shadow-2xl">
+        <img
+          src={esLogin ? handCelebratesBottomRight : handCelebratesTopLeft}
+          alt=""
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-0 z-0 opacity-100 ${
+            esLogin ? "left-1/2 w-44 -translate-x-1/2" : "left-1/2 w-32 -translate-x-1/2"
+          }`}
+        />
+
+        <div className="relative z-10 mb-5 flex items-center justify-between">
           <h2 className="text-xl font-black text-slate-800">
-            {esLogin ? "Iniciar sesión" : "Crear cuenta"}
+            {esLogin ? "Iniciar sesion" : "Crear cuenta"}
           </h2>
           {onCerrar && (
-            <button 
-              type="button" 
-              onClick={onCerrar} 
-              className="text-slate-400 hover:text-slate-600 text-sm font-bold transition-colors cursor-pointer"
+            <button
+              type="button"
+              onClick={onCerrar}
+              className="cursor-pointer text-sm font-bold text-slate-400 transition-colors hover:text-slate-600"
             >
-              ✕
+              x
             </button>
           )}
         </div>
 
-        {/* Tabs Selector */}
-        <div className="flex border-b border-slate-100 mb-5">
+        {/* Pestañas visuales para alternar entre login y registro sin salir del modal */}
+        <div className="relative z-10 mb-5 flex border-b border-slate-100">
           <button
             type="button"
             onClick={() => setEsLogin(true)}
-            className={`flex-1 pb-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-              esLogin ? "text-blue-600 border-b-2 border-blue-600" : "text-slate-400 hover:text-slate-600"
+            className={`flex-1 cursor-pointer pb-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+              esLogin ? "border-b-2 border-blue-600 text-blue-600" : "text-slate-400 hover:text-slate-600"
             }`}
           >
             Login
@@ -92,16 +126,16 @@ export default function Login({ onLoginSuccess, onCerrar }) {
           <button
             type="button"
             onClick={() => setEsLogin(false)}
-            className={`flex-1 pb-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-              !esLogin ? "text-blue-600 border-b-2 border-blue-600" : "text-slate-400 hover:text-slate-600"
+            className={`flex-1 cursor-pointer pb-2 text-xs font-bold uppercase tracking-wider transition-colors ${
+              !esLogin ? "border-b-2 border-blue-600 text-blue-600" : "text-slate-400 hover:text-slate-600"
             }`}
           >
             Registro
           </button>
         </div>
 
-        {/* Formulario Dinámico */}
-        <form onSubmit={handleSubmit} className="space-y-3">
+        {/* Formulario único: cambia los campos visibles según el modo activo */}
+        <form onSubmit={handleSubmit} className="relative z-10 space-y-3">
           {!esLogin && (
             <>
               <div className="grid grid-cols-2 gap-2">
@@ -111,14 +145,15 @@ export default function Login({ onLoginSuccess, onCerrar }) {
                   value={form.nombre}
                   onChange={handleChange}
                   required
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-700"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
                 <input
                   name="apellido"
                   placeholder="Apellido"
                   value={form.apellido}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-700"
+                  required
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
               <input
@@ -127,16 +162,16 @@ export default function Login({ onLoginSuccess, onCerrar }) {
                 value={form.username}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-700"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <input
                 name="email"
                 type="email"
-                placeholder="Correo electrónico"
+                placeholder="Correo electronico"
                 value={form.email}
                 onChange={handleChange}
                 required
-                className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-700"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </>
           )}
@@ -148,30 +183,30 @@ export default function Login({ onLoginSuccess, onCerrar }) {
               value={form.identificador}
               onChange={handleChange}
               required
-              className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-700"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           )}
 
           <input
             name="contrasenia"
             type="password"
-            placeholder="Contraseña"
+            placeholder="Contrasena"
             value={form.contrasenia}
             onChange={handleChange}
             required
-            className="w-full px-3 py-2 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs font-medium text-slate-700"
+            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
 
           {error && (
-            <div className="p-2.5 text-[11px] bg-red-50 text-red-600 font-semibold rounded-lg border border-red-100">
-              ⚠️ {error}
+            <div className="rounded-lg border border-red-100 bg-red-50 p-2.5 text-[11px] font-semibold text-red-600">
+              {error}
             </div>
           )}
 
           <button
             type="submit"
             disabled={cargando}
-            className="w-full mt-4 bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 px-4 rounded-xl transition-colors text-xs disabled:bg-slate-300 disabled:cursor-not-allowed shadow-sm cursor-pointer"
+            className="mt-4 w-full cursor-pointer rounded-xl bg-linear-to-r from-[#f5d9ff] to-[#b598e2] px-4 py-2.5 text-xs font-bold text-slate-950 shadow-[0_14px_28px_rgba(181,152,226,0.24)] transition hover:brightness-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {cargando ? "Procesando..." : esLogin ? "Entrar en HERI" : "Completar Registro"}
           </button>

@@ -1,7 +1,7 @@
 const BASE = import.meta.env?.VITE_API_BASE_URL ?? "http://localhost:8080";
 const API = `${String(BASE).replace(/\/$/, "")}/api/perfiles`;
 
-export const perfilService = {
+export const perfilService = { // PERFIL: conjunto de datos públicos de un usuario, como su biografía, su foto de perfil, sus rutas creadas, etc. No incluye datos sensibles como email o contraseña. Se asume que cada usuario tiene un perfil asociado con el mismo ID.
   getPerfiles: async () => {
     const res = await fetch(API);
     if (!res.ok) throw new Error("Error al obtener perfiles");
@@ -18,7 +18,7 @@ export const perfilService = {
     const res = await fetch(`${API}/${id}`, {
       method: "PUT",
       headers: { "Content-Type": "text/plain" },
-      body: bio, // IMPORTANTE: string, no JSON
+      body: bio, 
     });
     if (!res.ok) throw new Error(`Error al actualizar bio del perfil ${id}`);
     return res.json();

@@ -1,25 +1,76 @@
-# React + Vite
+# HERI Front
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Frontend de HERI, una aplicación web para explorar arte urbano y patrimonio en mapa, consultar puntos de interés, seguir rutas y realizar acciones de usuario como login, valoraciones o guardado de rutas.
 
-Currently, two official plugins are available:
+## Tecnologías
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React
+- Vite
+- Tailwind CSS
+- Google Maps con `@vis.gl/react-google-maps`
 
-## React Compiler
+## Requisitos
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Node.js
+- Backend de HERI disponible, por defecto en `http://localhost:8080`
 
-## Expanding the ESLint configuration
+## Instalación
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm install
+```
 
-## Backend (API)
+## Ejecución en desarrollo
 
-Este front consulta los puntos de interés en `GET /api/puntos-interes` (por defecto en `http://localhost:8080`).
+```bash
+npm run dev
+```
 
-Para cambiar la URL del backend, crea un `.env` basado en `.env.example` y define:
+## Build de producción
 
-- `VITE_API_BASE_URL=http://localhost:8080`
-- `VITE_PERFIL_ENDPOINT=/api/perfiles/me` (opcional)
+```bash
+npm run build
+```
+
+## Variables de entorno
+
+Crea un archivo `.env` y define al menos:
+
+```env
+VITE_API_BASE_URL=http://localhost:8080
+VITE_GOOGLE_MAPS_API_KEY=tu_clave_de_google_maps
+VITE_PERFIL_ENDPOINT=/api/perfiles/me
+```
+
+## Estructura básica
+
+- `src/pages`: páginas principales de la aplicación.
+- `src/components`: componentes reutilizables.
+- `src/components/inicio`: componentes específicos de la pantalla principal y del mapa.
+- `src/services`: llamadas al backend.
+- `src/hooks`: hooks personalizados.
+- `src/utils`: utilidades auxiliares.
+
+## Funcionalidades principales
+
+- Visualización de puntos de interés sobre Google Maps.
+- Búsqueda y filtrado por ciudad, tags y distancia.
+- Trazado de rutas en el mapa.
+- Registro y login de usuarios.
+- Valoración de obras.
+- Gestión de rutas guardadas y rutas creadas.
+
+## Versión móvil
+
+La interfaz es responsive y adapta varias partes importantes a móvil:
+
+- El panel lateral de escritorio se transforma en un panel inferior desplegable.
+- Las fichas de detalle y el formulario de alta en mapa se muestran como paneles inferiores en móvil.
+- En `InicioMap.jsx` se usa `isMobile` para cambiar el renderizado entre `InfoWindow` en escritorio y bottom sheets en móvil.
+- Se usan clases responsive de Tailwind como `sm:hidden` y `hidden sm:block`
+- Se ajustan alturas y scroll para que el contenido siga siendo usable en pantallas pequeñas.
+
+## Notas
+
+- La pantalla principal está organizada alrededor de `Inicio.jsx`, `Aside.jsx` e `InicioMap.jsx`
+- El estado de la aplicación se maneja principalmente con `useState`, `useEffect` y `useMemo`

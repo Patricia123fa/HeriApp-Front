@@ -1,34 +1,17 @@
 import { useMemo, useState, useEffect } from "react";
-import { APIProvider, Map, Marker, InfoWindow } from "@vis.gl/react-google-maps"; // 👈 Importamos InfoWindow
+import { APIProvider, Map, Marker, InfoWindow } from "@vis.gl/react-google-maps";
 import { puntoService } from "../services/puntoService";
-import Login from "./Login";
+import { resolveMediaUrl } from "../utils/mediaUrl";
 
 const mapContainer = { width: "100%", height: "100vh" };
 const gijon = { lat: 43.5452, lng: -5.6619 };
-const API_KEY = "AIzaSyCYIKJhBAN3jSuLXcJG_uX8VO48JOzQG90";
+const API_KEY = import.meta.env?.VITE_GOOGLE_MAPS_API_KEY ?? "";
 
-export default function Inicio() {
+export default function PuntoInteres() {
   const [puntos, setPuntos] = useState([]);
   const [query, setQuery] = useState("");
   const [error, setError] = useState(null);
-  const [isMobile, setIsMobile] = useState(window.innerWidth < 980);
-
-  // --- NUEVO ESTADO: Guarda el pin en el que se ha hecho clic ---
   const [puntoSeleccionado, setPuntoSeleccionado] = useState(null);
-
-  // --- ESTADOS DE AUTENTICACIÓN ---
-  const [usuario, setUsuario] = useState(() => {
-    const guardado = localStorage.getItem("usuarioActual");
-    return guardado ? JSON.parse(guardado) : null;
-  });
-  const [mostrarLogin, setMostrarLogin] = useState(false);
-  const [accionPendiente, setAccionPendiente] = useState(null); 
-
-  useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 980);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -48,148 +31,92 @@ export default function Inicio() {
     const q = query.trim().toLowerCase();
     if (!q) return puntos;
     return puntos.filter((p) =>
-      `${p.nombre || ""} ${p.ciudad || ""} ${p.autor || ""}`
-        .toLowerCase()
-        .includes(q)
+      `${p.nombre || ""} ${p.ciudad || ""} ${p.autor || ""}`.toLowerCase().includes(q)
     );
   }, [puntos, query]);
 
-  const ciudades = useMemo(() => {
-    const set = new Set();
-    puntos.forEach((p) => {
-      if (p.ciudad?.trim()) set.add(p.ciudad.trim());
-    });
-    return Array.from(set);
-  }, [puntos]);
-
-  const ejecutarAccionProtegida = (callback) => {
-    if (!usuario) {
-      setAccionPendiente(() => callback);
-      setMostrarLogin(true);
-    } else {
-      callback();
-    }
-  };
-
-  const handleLoginExitoso = (usuarioLogueado) => {
-    setUsuario(usuarioLogueado);
-    setMostrarLogin(false);
-    if (accionPendiente) {
-      accionPendiente();
-      setAccionPendiente(null);
-    }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("usuarioActual");
-    localStorage.removeItem("usuarioId");
-    setUsuario(null);
-  };
-
   return (
-    <div className="relative w-full h-screen font-sans overflow-hidden bg-[#f5f7fb]">
-      
-      {/* MENÚ LATERAL ASIDE (HERI) */}
-      <aside 
-        className={`absolute top-0 left-0 h-full bg-white/95 backdrop-blur-sm border-r border-slate-200 p-6 overflow-y-auto transition-all duration-300 z-50 shadow-xl ${
-          isMobile ? "w-full" : "w-115"
-        }`}
-      >
+    <div className="relative h-screen w-full overflow-hidden bg-[#f5f7fb]">
+      <aside className="absolute top-0 left-0 z-50 h-full w-full overflow-y-auto border-r border-slate-200 bg-white/95 p-6 shadow-xl backdrop-blur-sm transition-all duration-300 sm:w-105">
         <header className="mb-6">
-          <div className="flex items-center gap-2 mb-2">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-200">
-              H
-            </div>
-            <h1 className="text-3xl font-black tracking-tight text-slate-900">
-              HERI
-            </h1>
+          <div className="mb-2 flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-200">H</div>
+            <h1 className="text-3xl font-black tracking-tight text-slate-900">HERI</h1>
           </div>
-          <p className="text-sm text-slate-500 font-semibold tracking-wide uppercase">
-            Human Routes, Real Culture
-          </p>
+          <p className="text-sm font-semibold tracking-wide text-slate-500 uppercase">Human Routes, Real Culture</p>
         </header>
 
-        {/* ... (El resto del buscador y carrusel que modificamos antes queda igual) ... */}
-        <section className="mb-6 bg-slate-50/50 border border-slate-200 p-4 rounded-2xl">
+        <section className="mb-4 rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
           <input
             type="text"
             placeholder="Buscar obra, autor, ciudad..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full px-4 py-3 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm shadow-sm placeholder:text-slate-400"
+            className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </section>
+
+        <p className="text-xs font-bold text-slate-500 uppercase">Spots en pantalla ({puntosFiltrados.length})</p>
+        {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
       </aside>
 
-      {/* CONTENEDOR DEL MAPA */}
-      <main className="w-full h-full absolute inset-0 z-10">
+      <main className="absolute inset-0 z-10 h-full w-full">
         <APIProvider apiKey={API_KEY}>
           <Map style={mapContainer} defaultCenter={gijon} defaultZoom={13} gestureHandling="greedy">
-            
-            {/* RENDERIZADO DE LOS MARCADORES */}
             {puntosFiltrados.map((p) => {
               const lat = Number(p.latitud);
               const lng = Number(p.longitud);
               if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
-              
+
               return (
                 <Marker
                   key={p.id}
                   position={{ lat, lng }}
                   title={p.nombre || "Spot"}
-                  onClick={() => {
-                    // Protegemos la visualización detallada: exige login
-                    ejecutarAccionProtegida(() => {
-                      setPuntoSeleccionado(p); // Al hacer clic, guardamos la obra activa
-                    });
-                  }}
+                  onClick={() => setPuntoSeleccionado(p)}
                 />
               );
             })}
 
-            {/* --- VENTANA DE INFORMACIÓN (INFOWINDOW) --- */}
-            {puntoSeleccionado && (
+            {puntoSeleccionado ? (
               <InfoWindow
-                position={{
-                  lat: Number(puntoSeleccionado.latitud),
-                  lng: Number(puntoSeleccionado.longitud),
-                }}
-                onCloseClick={() => setPuntoSeleccionado(null)} // Cierra la ventana
+                position={{ lat: Number(puntoSeleccionado.latitud), lng: Number(puntoSeleccionado.longitud) }}
+                onCloseClick={() => setPuntoSeleccionado(null)}
               >
-                {/* Tarjeta de información estilada con Tailwind */}
-                <div className="p-2 max-w-60 font-sans text-slate-800">
-                  <span className="inline-block text-[9px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded mb-1.5">
+                <div className="max-w-60 p-2 text-slate-800">
+                  {resolveMediaUrl(puntoSeleccionado.imagenUrl) ? (
+                    <img
+                      src={resolveMediaUrl(puntoSeleccionado.imagenUrl)}
+                      alt={puntoSeleccionado.nombre || "Spot"}
+                      className="mb-2 h-28 w-full rounded-xl object-cover"
+                    />
+                  ) : null}
+                  <span className="mb-1.5 inline-block rounded bg-blue-50 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-blue-600 uppercase">
                     {puntoSeleccionado.tipo || "Arte Urbano"}
                   </span>
-                  <h3 className="text-sm font-bold text-slate-900 leading-tight mb-1">
-                    {puntoSeleccionado.nombre || "Sin nombre"}
-                  </h3>
-                  <p className="text-xs text-slate-500 font-medium line-clamp-3 mb-2">
-                    {puntoSeleccionado.descripcion || "Sin descripción disponible."}
+                  <h3 className="mb-1 text-sm font-bold leading-tight text-slate-900">{puntoSeleccionado.nombre || "Sin nombre"}</h3>
+                  <p className="mb-2 line-clamp-3 text-xs font-medium text-slate-500">
+                    {puntoSeleccionado.descripcion || "Sin descripcion disponible."}
                   </p>
-                  <div className="border-t border-slate-100 pt-1.5 flex justify-between items-center text-[10px] text-slate-400 font-semibold">
-                    <span>📍 {puntoSeleccionado.ciudad}</span>
-                    <span>{puntoSeleccionado.fecha ? `Año ${puntoSeleccionado.fecha}` : ""}</span>
+                  {Array.isArray(puntoSeleccionado.tags) && puntoSeleccionado.tags.length > 0 ? (
+                    <div className="mb-2 flex flex-wrap gap-1">
+                      {puntoSeleccionado.tags.map((tag) => (
+                        <span key={tag} className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-1.5 text-[10px] font-semibold text-slate-400">
+                    <span>Ciudad: {puntoSeleccionado.ciudad}</span>
+                    <span>{puntoSeleccionado.fecha ? `Ano ${puntoSeleccionado.fecha}` : ""}</span>
                   </div>
                 </div>
               </InfoWindow>
-            )}
-
+            ) : null}
           </Map>
         </APIProvider>
       </main>
-
-      {/* MODAL DE LOGIN */}
-      {mostrarLogin && (
-        <Login 
-          onLoginSuccess={handleLoginExitoso} 
-          onCerrar={() => {
-            setMostrarLogin(false);
-            setAccionPendiente(null);
-          }} 
-        />
-      )}
-
     </div>
   );
 }
