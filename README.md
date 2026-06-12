@@ -34,7 +34,15 @@ npm run build
 
 ## Variables de entorno
 
-Crea un archivo `.env` y define al menos:
+Para que el frontend pueda conectarse correctamente al backend y al mapa, hay que crear un archivo `.env` en la raíz del proyecto.
+
+Las variables principales son estas:
+
+- `VITE_API_BASE_URL`: URL base del backend. Será `http://localhost:8080`.
+- `VITE_GOOGLE_MAPS_API_KEY`: clave de Google Maps necesaria para cargar el mapa.
+- `VITE_PERFIL_ENDPOINT`: endpoint usado para operaciones relacionadas con perfil.
+
+Ejemplo:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8080
